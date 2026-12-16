@@ -17,6 +17,7 @@ from enum import IntEnum
 import logging
 import time
 from typing import Final, override
+import weakref
 
 import serialx
 from serialx import Parity, StopBits
@@ -24,6 +25,13 @@ from serialx import Parity, StopBits
 from .task_helper import save_task_reference
 
 logger: Final = logging.getLogger(__name__)
+
+# One IO lock per interface URL, shared by all screens on the same RS-485 bus, so
+# their commands don't open the serial port at the same time. A lock is removed
+# when no screen uses it anymore.
+_io_locks: Final[weakref.WeakValueDictionary[str, asyncio.Lock]] = (
+    weakref.WeakValueDictionary()
+)
 
 
 class XYScreensConnectionError(Exception):
@@ -117,7 +125,8 @@ class XYScreens:
     _down_duration: float
     # The commands that apply for this screen
     _commands: XYScreensCommands
-    # IO lock to prevent overlapping access to the serial port
+    # IO lock to prevent overlapping access to the serial port, shared by all screens
+    # with the same URL
     _io_lock: asyncio.Lock
 
     # Current state of the screen. Defaults to Up when object is created.
@@ -183,7 +192,7 @@ class XYScreens:
         self.restore_position(position)
 
         self._commands = XYScreensCommands(address)
-        self._io_lock = asyncio.Lock()
+        self._io_lock = _io_locks.setdefault(url, asyncio.Lock())
 
     def restore_position(self, position: float) -> None:
         """Restores the position of the screen, mainly introduced to restore the screen state in Home Assistant.

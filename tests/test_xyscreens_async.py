@@ -69,6 +69,41 @@ async def test_async_test_connection_esphome_non_existing_host():
         assert not await screen.async_test_connection()
 
 
+def test_io_lock_shared_per_url():
+    """Screens on the same bus share one IO lock, screens on other buses don't."""
+    screen = XYScreens(URL, ADDRESS, 60)
+    same_bus = XYScreens(URL, b"\xaa\xee\xef", 60)
+    other_bus = XYScreens("socket://0.0.0.0:23", ADDRESS, 60)
+
+    assert screen._io_lock is same_bus._io_lock
+    assert screen._io_lock is not other_bus._io_lock
+
+
+async def test_async_commands_on_same_bus_do_not_overlap(
+    mock_async_serial: AsyncMock,
+):
+    """Commands for screens on the same bus wait for each other."""
+    screen = XYScreens(URL, ADDRESS, 60)
+    same_bus = XYScreens(URL, b"\xaa\xee\xef", 60)
+
+    open_connections = 0
+    max_open_connections = 0
+
+    async def write(_command: bytes) -> None:
+        nonlocal open_connections, max_open_connections
+        open_connections += 1
+        max_open_connections = max(max_open_connections, open_connections)
+        await asyncio.sleep(0.01)
+        open_connections -= 1
+
+    mock_async_serial.write.side_effect = write
+
+    await asyncio.gather(screen.async_stop(), same_bus.async_stop())
+
+    assert mock_async_serial.write.await_count == 2
+    assert max_open_connections == 1
+
+
 def test_remove_callback():
     screen = XYScreens(URL, ADDRESS, 60)
     callback = Mock()
