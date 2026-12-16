@@ -180,7 +180,7 @@ help other users, or support my work.
 
 ### Contribute your projector screen brand and model
 
-Is your projector screen supported by this Python library but not listed under *Supported projector screens and lifts*?
+Is your projector screen supported by this Python library but not listed under [Supported projector screens and lifts](#supported-projector-screens-and-lifts)?
 Let me know your projector screen brand and model so I can improve the overview of supported
 projector screens and lifts.
 
